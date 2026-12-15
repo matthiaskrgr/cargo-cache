@@ -89,8 +89,18 @@ pub(crate) fn toolchain_stats() {
         };
 
         let mut tcs = toolchain_readdir
-            .map(|dir| dir.unwrap().path())
-            .map(Toolchain::new)
+            .filter_map(|dir| {
+                let entry = dir.unwrap();
+                let path = entry.path();
+                // rustup can keep a linked toolchain after its target disappears.
+                if entry.file_type().map_or(false, |kind| kind.is_symlink())
+                    && matches!(std::fs::metadata(&path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+                {
+                    eprintln!("Skipping dangling toolchain symlink: {}", path.display());
+                    return None;
+                }
+                Some(Toolchain::new(path))
+            })
             .collect::<Vec<_>>();
         tcs.sort_by_key(|tc| tc.size);
         tcs.reverse();
